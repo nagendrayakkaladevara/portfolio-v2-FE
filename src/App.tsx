@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
 import { Activity, ArrowRight, ArrowUpRight, Award, BookOpen, Check, Code2, Copy, Download, GraduationCap, Mail, Volume2, VolumeX, Zap } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { contactGmailComposeHref, contactMailtoHref, portfolio, type WorkIcon, type WorkProject } from './data/portfolio';
+import { ProfilePhotoViewer, type PhotoOrigin } from './components/profile-photo-viewer';
 import { ProjectCard, ProjectMark } from './components/project-card';
 import { Section } from './components/section';
 import { useInterfaceSound } from './components/layout/site-layout';
@@ -25,6 +26,16 @@ export function HomePage() {
   const [interest, setInterest] = useState('building');
   const [contactOpen, setContactOpen] = useState(false);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const [photoHeld, setPhotoHeld] = useState(false);
+  const [photoOrigin, setPhotoOrigin] = useState<PhotoOrigin | null>(null);
+  const avatarRef = useRef<HTMLButtonElement>(null);
+  const cueRef = useRef(cue);
+  cueRef.current = cue;
+  const closePhoto = useCallback(() => {
+    setPhotoOpen(false);
+    cueRef.current('close');
+  }, []);
   const toggleCompany = (next: 'current' | 'previous') => {
     cue(company === next ? 'close' : 'open');
     setCompany(company === next ? null : next);
@@ -43,7 +54,14 @@ export function HomePage() {
         <PageMeta title="Sai Nagendra — Software Engineer" description="Full-stack products, shared UI, and AI-assisted engineering. Selected work, projects, and writing." />
         <motion.section aria-label="Introduction" initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
           <header className="intro-header">
-            <Avatar className="profile-avatar"><AvatarImage src={portfolio.avatar} alt={portfolio.fullName} /><AvatarFallback>{portfolio.initials}</AvatarFallback></Avatar>
+            <button ref={avatarRef} type="button" className={`profile-avatar-button${photoHeld ? ' is-open' : ''}`} aria-label={`View photo of ${portfolio.fullName}`} aria-expanded={photoOpen} onClick={() => {
+              const rect = avatarRef.current?.getBoundingClientRect();
+              if (!rect) return;
+              setPhotoOrigin({ top: rect.top, left: rect.left, width: rect.width, height: rect.height });
+              setPhotoHeld(true);
+              setPhotoOpen(true);
+              cue('open');
+            }}><Avatar className="profile-avatar"><AvatarImage src={portfolio.avatar} alt="" /><AvatarFallback>{portfolio.initials}</AvatarFallback></Avatar></button>
             <div><h1>{portfolio.name}</h1><p className="role">{portfolio.role}</p></div>
           </header>
           <p className="intro-copy">{portfolio.intro}</p>
@@ -118,6 +136,10 @@ export function HomePage() {
 
         <footer className="footer"><p>Based in {portfolio.location} · Open to a good conversation. <button className="text-link" onClick={() => { setContactOpen(true); cue('open'); }}>Say hi</button>.</p><button className="sound-toggle" aria-pressed={soundEnabled} onClick={toggleSound} title={`Turn interface sounds ${soundEnabled ? 'off' : 'on'}`}>{soundEnabled ? <Volume2 size={13} /> : <VolumeX size={13} />}<span>Sound {soundEnabled ? 'on' : 'off'}</span></button></footer>
       </main>
+
+      <AnimatePresence onExitComplete={() => { setPhotoHeld(false); avatarRef.current?.focus(); }}>
+        {photoOpen && photoOrigin && <ProfilePhotoViewer key="profile-photo" src={portfolio.avatar} name={portfolio.fullName} role={portfolio.role} origin={photoOrigin} onClose={closePhoto} />}
+      </AnimatePresence>
 
       <Dialog open={work !== null} onOpenChange={open => { if (!open) { setWork(null); cue('close'); } }}>
         <DialogContent className="detail-dialog"><DialogHeader><p className="dialog-eyebrow">Selected work{work ? ` · ${work.organization}` : ''}</p><DialogTitle>{work?.name}</DialogTitle><DialogDescription>{work?.shortDescription}</DialogDescription></DialogHeader><p className="dialog-body">{work?.description}</p>{work?.products?.length ? <div className="product-list"><span>Products</span><ol>{work.products.map(name => <li key={name}>{name}</li>)}</ol></div> : null}<div className="stack-badges">{work?.stack.map(tech => <Badge variant="secondary" key={tech}>{tech}</Badge>)}</div><div className="impact"><span>Impact</span><p>{work?.impact}</p></div></DialogContent>
